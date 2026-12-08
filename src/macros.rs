@@ -102,8 +102,9 @@ macro_rules! __json {
         $crate::__json!(@after [$o $l] [] [
             $($code)*
             $crate::__json_piece!($o $l $($p)*);
-            if let ::core::result::Result::Err(e) = $crate::Encode::encode(&($($e)+), $o) {
-                break $l ::core::result::Result::Err(e);
+            let r = $crate::Encode::encode(&($($e)+), $o);
+            if r.is_err() {
+                break $l r;
             }
         ] $stack $($rest)*)
     };
@@ -164,8 +165,12 @@ macro_rules! __json_piece {
         const PARTS: &[$crate::__private::Part] = &[$($crate::__private::Part::$kind($s)),+];
         const LEN: usize = $crate::__private::piece_len(PARTS);
         const BYTES: [u8; LEN] = $crate::__private::piece::<LEN>(PARTS);
-        if let ::core::result::Result::Err(e) = $crate::__private::put($o, &BYTES) {
-            break $l ::core::result::Result::Err(e);
+        // The whole Result is passed on, not taken apart: for a Vec the
+        // error is Infallible, and newer compilers call `Err(e)` with an
+        // uninhabited `e` unreachable code.
+        let r = $crate::__private::put($o, &BYTES);
+        if r.is_err() {
+            break $l r;
         }
     }};
 }
