@@ -123,7 +123,15 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
+      # Every finding also becomes an annotation, so it shows up next to
+      # the code without digging through the log.
+      - name: cargo clippy
+        run: |
+          set +e
+          cargo clippy --workspace --all-targets --message-format=short -- -D warnings 2>&1 | tee clippy.txt
+          status=${PIPESTATUS[0]}
+          sed -nE 's/^([^ :]+):([0-9]+):([0-9]+): (error|warning): (.*)$/::error file=\1,line=\2,col=\3::\5/p' clippy.txt
+          exit $status
       - run: cargo doc --no-deps -p tachyon_json
         env:
           RUSTDOCFLAGS: -D warnings
