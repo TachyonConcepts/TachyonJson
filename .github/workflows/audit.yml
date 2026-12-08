@@ -1,0 +1,36 @@
+# Checks the dependencies against the RustSec advisory database. The crate
+# itself only pulls in zmij, so this is mostly about the benchmark crowd.
+
+name: Security audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - .github/workflows/audit.yml
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          # The json crate is unmaintained. It stays in the benchmark anyway:
+          # people still use it, and it is only a dev-dependency.
+          ignore: RUSTSEC-2022-0081

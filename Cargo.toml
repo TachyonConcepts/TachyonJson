@@ -1,17 +1,27 @@
 [package]
 name = "tachyon_json"
-version = "1.0.1"
+version = "2.0.0"
 edition = "2024"
+rust-version = "1.85"
 authors = ["Vladislav Feuerbach <feuerbachvladislav@gmail.com>"]
-description = "Ultra-fast json encoding utilities"
+description = "JSON output at the speed of memcpy: compile-time templates, SIMD escaping, no allocations"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/TachyonConcepts/TachyonJson"
 readme = "README.md"
-keywords = ["json", "perfomance", "encoder", "serialize", "utility"]
-
-[lib]
-name = "tachyon_json"
-path = "src/lib.rs"
+keywords = ["json", "performance", "serialization", "simd", "no-alloc"]
+categories = ["encoding", "web-programming::http-server"]
+exclude = [".github/"]
 
 [dependencies]
-ryu = "1"
+zmij = "1.0.23"
+
+[dev-dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+
+# The race against the other JSON crates lives in race/, a crate of its own,
+# so that the library's tests build anywhere. sonic-rs does not build on
+# 32-bit or big-endian targets, and Miri has no use for criterion.
+[workspace]
+members = ["race"]
+default-members = [".", "race"]

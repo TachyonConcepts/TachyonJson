@@ -1,0 +1,36 @@
+# tachyon_json against everybody else who writes JSON in Rust.
+#
+#   cargo bench --bench speed      how fast
+#   cargo test --test contenders   and that everybody writes the same bytes
+
+[package]
+name = "tachyon_json_race"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "contenders.rs"
+
+[[bench]]
+name = "speed"
+path = "speed.rs"
+harness = false
+
+[[test]]
+name = "contenders"
+path = "same_bytes.rs"
+
+[dependencies]
+tachyon_json = { path = ".." }
+json = "0.12.4"
+miniserde = "0.1.46"
+nanoserde = "0.2.1"
+ryu = "1.0.23"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+simd-json = "0.19.0"
+sonic-rs = "0.5.12"
+
+[dev-dependencies]
+criterion = "0.8.2"

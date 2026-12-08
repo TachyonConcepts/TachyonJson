@@ -1,150 +1,128 @@
-use crate::buffer::TachyonBuffer;
-use crate::tcopy;
+use crate::encode::Encode;
+use crate::{Sink, raw, string};
 
-const CONTROL_ESCAPES: [&[u8]; 32] = [
-    br"\u0000", br"\u0001", br"\u0002", br"\u0003", br"\u0004", br"\u0005", br"\u0006", br"\u0007",
-    br"\b", br"\t", br"\n", br"\u000B", br"\f", br"\r", br"\u000E", br"\u000F", br"\u0010",
-    br"\u0011", br"\u0012", br"\u0013", br"\u0014", br"\u0015", br"\u0016", br"\u0017", br"\u0018",
-    br"\u0019", br"\u001A", br"\u001B", br"\u001C", br"\u001D", br"\u001E", br"\u001F",
-];
-
-#[repr(u8)]
+/// A JSON value whose shape is only known at run time, borrowed all the way
+/// down, so building one allocates nothing either.
+///
+/// When the shape is known while compiling, [`json!`](crate::json) is
+/// faster: it does the shape at compile time and only the values at run time.
+///
+/// ```
+/// use tachyon_json::{TachyonPair, TachyonValue as V, to_string};
+///
+/// let tags = [V::String("admin"), V::String("navy")];
+/// let user = [
+///     TachyonPair { key: "name", value: V::String("Grace") },
+///     TachyonPair { key: "phone", value: V::Undefined },
+///     TachyonPair { key: "tags", value: V::Array(&tags) },
+/// ];
+/// assert_eq!(to_string(&V::Object(&user)), r#"{"name":"Grace","tags":["admin","navy"]}"#);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TachyonValue<'a> {
-    String(&'a str) = 0,
-    Number(f64) = 1,
-    Object(TachyonObject<'a>) = 2,
-    Array(&'a [TachyonValue<'a>]) = 3,
-    True = 4,
-    False = 5,
-    Null = 6,
-    Undefined = 7,
+    /// `null`.
+    Null,
+    /// Left out of objects altogether, like in JavaScript; `null` anywhere else.
+    Undefined,
+    /// `true` or `false`.
+    Bool(bool),
+    /// A signed integer.
+    Int(i64),
+    /// An unsigned integer.
+    UInt(u64),
+    /// A float. NaN and infinities become `null`.
+    Float(f64),
+    /// A string, escaped as needed.
+    String(&'a str),
+    /// An array.
+    Array(&'a [TachyonValue<'a>]),
+    /// An object, members in the given order.
+    Object(&'a [TachyonPair<'a>]),
 }
 
-pub struct TachyonObject<'a> {
-    pub ptr: *const TachyonPair<'a>,
-    pub len: usize,
-}
-
+/// One member of a [`TachyonValue::Object`].
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TachyonPair<'a> {
+    /// The key, escaped as needed.
     pub key: &'a str,
+    /// The value.
     pub value: TachyonValue<'a>,
 }
 
-impl<'a> TachyonValue<'a> {
-    #[inline(always)]
-    pub unsafe fn encode<const N: usize>(&self, b: &mut TachyonBuffer<N>, no_escape: bool) {
-        match self {
-            TachyonValue::String(s) => {
-                if no_escape {
-                    b.write_char_fast(b'"');
-                    let src = s.as_ptr();
-                    let len = s.len();
-                    let dst = b.buf.as_mut_ptr().add(b.pos);
-                    tcopy!(len, b, dst, src);
-                    b.write_char_fast(b'"');
-                } else {
-                    b.write_char_fast(b'"');
-                    let bytes = s.as_bytes();
-                    let mut i = 0;
+#[inline(always)]
+fn byte<S: Sink>(out: &mut S, b: u8) -> Result<(), S::Error> {
+    // SAFETY: one ASCII byte into one reserved.
+    unsafe {
+        raw::write_with(out, 1, |p| {
+            *p = b;
+            p.add(1)
+        })
+    }
+}
 
-                    while i < bytes.len() {
-                        let c = bytes[i];
-                        match c {
-                            b'"' => b.write(b"\\\""),
-                            b'\\' => b.write(b"\\\\"),
-                            0x00..=0x1F => b.write(CONTROL_ESCAPES[c as usize]),
-                            _ => b.write_char_fast(c),
-                        }
-                        i += 1;
-                    }
-                    b.write_char_fast(b'"');
-                }
-            }
-
-            TachyonValue::Number(n) => {
-                let mut buf = ryu::Buffer::new();
-                b.write_str(buf.format(*n));
-            }
-
-            TachyonValue::Object(obj) => {
-                b.write_char_fast(b'{');
+impl Encode for TachyonValue<'_> {
+    fn encode<S: Sink>(&self, out: &mut S) -> Result<(), S::Error> {
+        match *self {
+            TachyonValue::Null | TachyonValue::Undefined => raw::write_null(out),
+            TachyonValue::Bool(v) => raw::write_bool(out, v),
+            TachyonValue::Int(v) => v.encode(out),
+            TachyonValue::UInt(v) => v.encode(out),
+            TachyonValue::Float(v) => raw::write_f64(out, v),
+            TachyonValue::String(v) => string::write_str(out, v),
+            TachyonValue::Array(items) => items.encode(out),
+            TachyonValue::Object(pairs) => {
+                byte(out, b'{')?;
                 let mut first = true;
-
-                let mut i = 0;
-                while i < obj.len {
-                    let pair = unsafe { &*obj.ptr.add(i) };
-                    i += 1;
-
+                for pair in pairs {
                     if let TachyonValue::Undefined = pair.value {
                         continue;
                     }
-
                     if !first {
-                        b.write_char_fast(b',');
+                        byte(out, b',')?;
                     }
                     first = false;
-
-                    let key = pair.key.as_bytes();
-                    b.write_char_fast(b'"');
-
-                    let src = key.as_ptr();
-                    let len = key.len();
-                    let dst = b.buf.as_mut_ptr().add(b.pos);
-                    tcopy!(len, b, dst, src);
-
-                    b.write_char_fast(b'"');
-                    b.write_char_fast(b':');
-                    pair.value.encode::<N>(b, no_escape);
+                    string::write_str(out, pair.key)?;
+                    byte(out, b':')?;
+                    pair.value.encode(out)?;
                 }
-
-                b.write_char_fast(b'}');
+                byte(out, b'}')
             }
-
-            TachyonValue::Array(items) => {
-                b.write_char_fast(b'[');
-                let mut first = true;
-
-                for item in items.iter() {
-                    if matches!(item, TachyonValue::Undefined) {
-                        continue;
-                    }
-
-                    if !first {
-                        b.write_char_fast(b',');
-                    }
-                    first = false;
-
-                    item.encode::<N>(b, no_escape);
-                }
-
-                b.write_char_fast(b']');
-            }
-
-            TachyonValue::True => b.write_str("true"),
-            TachyonValue::False => b.write_str("false"),
-            TachyonValue::Null => b.write_str("null"),
-            TachyonValue::Undefined => b.error = true,
         }
     }
 }
 
-#[repr(transparent)]
-pub struct FastStr(pub *const u8);
-impl Copy for FastStr {}
-impl Clone for FastStr {
-    fn clone(&self) -> Self {
-        *self
+impl<'a> From<&'a str> for TachyonValue<'a> {
+    fn from(v: &'a str) -> Self {
+        TachyonValue::String(v)
     }
 }
-impl FastStr {
-    #[inline(always)]
-    pub fn new(s: &'static str) -> Self {
-        let ptr = (s.as_ptr() as usize | 1) as *const u8;
-        Self(ptr)
+
+impl From<bool> for TachyonValue<'_> {
+    fn from(v: bool) -> Self {
+        TachyonValue::Bool(v)
     }
-    #[inline(always)]
-    pub fn as_str(&self, len: usize) -> &'static str {
-        let ptr = (self.0 as usize & !1) as *const u8;
-        unsafe { std::str::from_utf8_unchecked(std::slice::from_raw_parts(ptr, len)) }
+}
+
+impl From<i64> for TachyonValue<'_> {
+    fn from(v: i64) -> Self {
+        TachyonValue::Int(v)
+    }
+}
+
+impl From<u64> for TachyonValue<'_> {
+    fn from(v: u64) -> Self {
+        TachyonValue::UInt(v)
+    }
+}
+
+impl From<f64> for TachyonValue<'_> {
+    fn from(v: f64) -> Self {
+        TachyonValue::Float(v)
+    }
+}
+
+impl<'a, T: Into<TachyonValue<'a>>> From<Option<T>> for TachyonValue<'a> {
+    fn from(v: Option<T>) -> Self {
+        v.map_or(TachyonValue::Null, Into::into)
     }
 }

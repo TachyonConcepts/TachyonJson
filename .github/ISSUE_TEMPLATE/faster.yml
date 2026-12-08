@@ -1,0 +1,45 @@
+name: Something is faster
+description: The README says "the fastest until proven otherwise". Here is the proof otherwise.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Nice. The quickest way to settle it is a PR that adds the contender to
+        `race/contenders.rs`. `cargo test` then checks that it writes the
+        same bytes as everybody else. An issue is fine too.
+  - type: input
+    id: what
+    attributes:
+      label: What is faster
+      description: A crate, a function, an algorithm, a trick.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Faster at
+      multiple: true
+      options:
+        - TechEmpower /json
+        - TechEmpower /queries
+        - API object
+        - long strings, nothing to escape
+        - long strings with escapes
+        - integers
+        - floats
+        - something not in the benchmark yet
+    validations:
+      required: true
+  - type: textarea
+    id: numbers
+    attributes:
+      label: Numbers
+      description: Output of `cargo bench --bench speed` or of your own benchmark, and the CPU it ran on.
+      render: text
+  - type: checkboxes
+    id: same
+    attributes:
+      label: Fair race
+      options:
+        - label: It writes the same JSON as tachyon_json for the same data

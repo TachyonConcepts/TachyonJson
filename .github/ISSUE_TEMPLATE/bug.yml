@@ -1,0 +1,30 @@
+name: Bug
+description: Wrong bytes, invalid JSON, a panic, or it does not build somewhere.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: >
+        The value, what tachyon_json wrote and what you expected. If
+        serde_json writes something else for the same value, that is a bug
+        here by definition.
+      placeholder: |
+        json!(out, {"a": "x\u{1}y"}) gives ...
+        serde_json gives {"a":"x\u0001y"}
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: tachyon_json version
+      placeholder: "2.0.0"
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: OS, CPU (it matters, there is SSE2, AVX2 and NEON in here), and `rustc -V`.
+      placeholder: Linux x86_64, Ryzen 7 7700, rustc 1.91.0
