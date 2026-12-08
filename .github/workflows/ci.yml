@@ -128,7 +128,7 @@ jobs:
       - name: cargo clippy
         run: |
           set +e
-          cargo clippy --workspace --all-targets --message-format=short -- -D warnings 2>&1 | tee clippy.txt
+          cargo clippy --workspace --all-targets --color never --message-format=short -- -D warnings 2>&1 | tee clippy.txt
           status=${PIPESTATUS[0]}
           sed -nE -e 's/^([^ :]+):([0-9]+):([0-9]+): (error|warning): (.*)$/::error file=\1,line=\2,col=\3::\5/p' \
             -e 's/^(error.*)$/::error::\1/p' clippy.txt
