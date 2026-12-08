@@ -130,7 +130,8 @@ jobs:
           set +e
           cargo clippy --workspace --all-targets --message-format=short -- -D warnings 2>&1 | tee clippy.txt
           status=${PIPESTATUS[0]}
-          sed -nE 's/^([^ :]+):([0-9]+):([0-9]+): (error|warning): (.*)$/::error file=\1,line=\2,col=\3::\5/p' clippy.txt
+          sed -nE -e 's/^([^ :]+):([0-9]+):([0-9]+): (error|warning): (.*)$/::error file=\1,line=\2,col=\3::\5/p' \
+            -e 's/^(error.*)$/::error::\1/p' clippy.txt
           exit $status
       - run: cargo doc --no-deps -p tachyon_json
         env:
