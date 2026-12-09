@@ -31,7 +31,7 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo test
+      - run: cargo test --all-features
 
   test-32bit:
     name: test (32-bit Linux)
@@ -46,7 +46,7 @@ jobs:
           targets: i686-unknown-linux-gnu
       - run: sudo apt-get update && sudo apt-get install -y gcc-multilib
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo test -p tachyon_json --target i686-unknown-linux-gnu
+      - run: cargo test -p tachyon_json --all-features --target i686-unknown-linux-gnu
 
   wasm:
     name: build (wasm32)
@@ -59,7 +59,7 @@ jobs:
         with:
           toolchain: stable
           targets: wasm32-unknown-unknown
-      - run: cargo build -p tachyon_json --target wasm32-unknown-unknown
+      - run: cargo build -p tachyon_json --all-features --target wasm32-unknown-unknown
 
   # The unsafe gets checked by Miri, on the SSE2 path, the AVX2 path, and on
   # a big-endian machine for the eight-bytes-at-a-time code. The race stays
@@ -91,7 +91,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: miri-${{ matrix.target }}-${{ matrix.rustflags }}
-      - run: cargo miri test -p tachyon_json --target ${{ matrix.target }}
+      - run: cargo miri test -p tachyon_json --all-features --target ${{ matrix.target }}
         env:
           RUSTFLAGS: ${{ matrix.rustflags }}
 
@@ -108,7 +108,7 @@ jobs:
         with:
           toolchain: "1.85"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo test -p tachyon_json
+      - run: cargo test -p tachyon_json --all-features
 
   lint:
     name: fmt, clippy, docs
@@ -128,12 +128,12 @@ jobs:
       - name: cargo clippy
         run: |
           set +e
-          cargo clippy --workspace --all-targets --color never --message-format=short -- -D warnings 2>&1 | tee clippy.txt
+          cargo clippy --workspace --all-targets --all-features --color never --message-format=short -- -D warnings 2>&1 | tee clippy.txt
           status=${PIPESTATUS[0]}
           sed -nE -e 's/^([^ :]+):([0-9]+):([0-9]+): (error|warning): (.*)$/::error file=\1,line=\2,col=\3::\5/p' \
             -e 's/^(error.*)$/::error::\1/p' clippy.txt
           exit $status
-      - run: cargo doc --no-deps -p tachyon_json
+      - run: cargo doc --no-deps -p tachyon_json --all-features
         env:
           RUSTDOCFLAGS: -D warnings
 
@@ -152,7 +152,7 @@ jobs:
       - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-llvm-cov
-      - run: cargo llvm-cov -p tachyon_json --summary-only | tee coverage.txt
+      - run: cargo llvm-cov -p tachyon_json --all-features --summary-only | tee coverage.txt
       - name: Write summary
         run: |
           {

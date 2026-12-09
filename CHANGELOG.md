@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.1.0
+
+- `lake` feature: `Sink` for a [lake](https://crates.io/crates/lake)
+  `Brook<u8>` and `Droplet`, so `json!` writes straight into a lake, a view
+  or a sea. A brook takes room ahead of time like a `Vec` and grows in
+  place at the top of the lake, so the headers and the body of a response
+  end up in one piece of memory with nothing copied, and the lake's next
+  `reset` takes it all back. A response takes about a fifth longer than
+  one written into a reused `Vec`. A value that does not fit returns
+  `Err(lake::Full)` and leaves the brook as it was, the same as a
+  `TachyonBuffer`.
+
 ## 2.0.0
 
 Rewritten from scratch; the API is different.

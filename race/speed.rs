@@ -10,13 +10,40 @@ use std::hint::black_box;
 use std::time::Duration;
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use tachyon_json::{TachyonBuffer, json};
+use lake::Lake;
+use tachyon_json::{Encode, TachyonBuffer, json};
 use tachyon_json_race::*;
 
-fn group<T>(c: &mut Criterion, name: &str, data: T, contenders: Vec<Contender<T>>) {
+fn group<T: Encode>(c: &mut Criterion, name: &str, data: T, contenders: Vec<Contender<T>>) {
     let mut g = c.benchmark_group(name);
     let mut out = Vec::with_capacity(1 << 16);
     for (who, f) in contenders {
+        if who.contains("Brook") {
+            // A lake that lives as long as the worker, emptied for every
+            // response, the way a server keeps it. Nothing is copied out.
+            let mut lake = Lake::new(1 << 16);
+            g.bench_function(who, |b| {
+                b.iter(|| {
+                    lake.reset();
+                    let mut out = lake.brook::<u8>();
+                    black_box(&data).encode(&mut out).unwrap();
+                    black_box(out.finish());
+                })
+            });
+            continue;
+        }
+        if who.contains("Droplet") {
+            let mut lake = Lake::new(1 << 16);
+            g.bench_function(who, |b| {
+                b.iter(|| {
+                    lake.reset();
+                    let mut d = lake.droplet();
+                    black_box(&data).encode(&mut d).unwrap();
+                    black_box(d.finish());
+                })
+            });
+            continue;
+        }
         g.bench_function(who, |b| {
             b.iter(|| {
                 out.clear();

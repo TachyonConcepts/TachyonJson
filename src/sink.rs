@@ -21,15 +21,23 @@ mod sealed {
     pub trait Sealed {}
     impl Sealed for Vec<u8> {}
     impl<const N: usize> Sealed for super::TachyonBuffer<N> {}
+    #[cfg(feature = "lake")]
+    impl Sealed for lake::Droplet<'_> {}
+    #[cfg(feature = "lake")]
+    impl Sealed for lake::Brook<'_, u8> {}
 }
 
 /// Where JSON goes: a `Vec<u8>`, which grows, or a [`TachyonBuffer`], which
-/// does not.
+/// does not. With the `lake` feature, also a
+/// [`Brook<u8>`](https://docs.rs/lake/latest/lake/struct.Brook.html) or a
+/// [`Droplet`](https://docs.rs/lake/latest/lake/struct.Droplet.html) of a
+/// lake, a view or a sea.
 ///
 /// The methods are internal. Everything else in the crate writes through raw
 /// pointers into room these methods promise is there, so the trait is sealed.
 pub trait Sink: sealed::Sealed {
-    /// `Infallible` for a `Vec<u8>`, [`Full`] for a `TachyonBuffer`.
+    /// `Infallible` for a `Vec<u8>`, [`Full`] for a `TachyonBuffer`,
+    /// `lake::Full` for a brook or a droplet.
     type Error;
 
     /// Makes sure `additional` more bytes fit after the cursor.
@@ -84,6 +92,113 @@ impl Sink for Vec<u8> {
     unsafe fn set_cursor(&mut self, cursor: *mut u8) {
         // SAFETY: the caller wrote everything up to `cursor`, inside the capacity.
         unsafe { self.set_len(cursor.offset_from(self.as_ptr()) as usize) }
+    }
+
+    #[inline(always)]
+    fn mark(&self) -> usize {
+        self.len()
+    }
+
+    #[inline(always)]
+    fn rewind(&mut self, mark: usize) {
+        self.truncate(mark);
+    }
+}
+
+/// Bytes growing at the top of a lake: an HTTP response with its headers
+/// and its JSON body in one place, gone with the lake's next `reset`.
+///
+/// A droplet on top of a lake grows in place, so nothing is copied and
+/// there is no capacity to guess. In a [sea] it never runs out; in a lake
+/// or a view a value that does not fit returns `Err(lake::Full)` and leaves
+/// the droplet as it was.
+///
+/// [sea]: https://docs.rs/lake/latest/lake/struct.Sea.html
+///
+/// ```
+/// use tachyon_json::json;
+///
+/// let mut lake = lake::Lake::new(4096);
+/// let mut out = lake.droplet();
+/// out.push_str("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n");
+/// json!(out, {"message": "Hello, World!"}).unwrap();
+/// assert!(out.finish().ends_with(br#"{"message":"Hello, World!"}"#));
+/// lake.reset();
+/// ```
+#[cfg(feature = "lake")]
+impl Sink for lake::Droplet<'_> {
+    type Error = lake::Full;
+
+    #[inline(always)]
+    fn reserve(&mut self, additional: usize) -> Result<(), lake::Full> {
+        self.try_reserve(additional)
+    }
+
+    #[inline(always)]
+    fn cursor(&mut self) -> *mut u8 {
+        self.spare_capacity_mut().as_mut_ptr().cast()
+    }
+
+    #[inline(always)]
+    unsafe fn set_cursor(&mut self, cursor: *mut u8) {
+        // SAFETY: the caller wrote everything up to `cursor`, inside the
+        // room reserved last, which is right after the bytes.
+        unsafe {
+            let len = cursor.offset_from(self.as_bytes().as_ptr()) as usize;
+            self.set_len(len);
+        }
+    }
+
+    #[inline(always)]
+    fn mark(&self) -> usize {
+        self.len()
+    }
+
+    #[inline(always)]
+    fn rewind(&mut self, mark: usize) {
+        self.truncate(mark);
+    }
+}
+
+/// Bytes growing at the top of a lake, with room taken ahead of time like a
+/// `Vec`: the fastest place for JSON in a lake.
+///
+/// A write only moves the brook's own length, the way it does in a `Vec`,
+/// and the room grows in place while the brook is on top, so nothing is
+/// copied. `finish` gives back the room that was not used.
+///
+/// ```
+/// use tachyon_json::json;
+///
+/// let mut lake = lake::Lake::new(4096);
+/// let mut out = lake.brook::<u8>();
+/// out.extend_from_slice(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n");
+/// json!(out, {"message": "Hello, World!"}).unwrap();
+/// assert!(out.finish().ends_with(br#"{"message":"Hello, World!"}"#));
+/// lake.reset();
+/// ```
+#[cfg(feature = "lake")]
+impl Sink for lake::Brook<'_, u8> {
+    type Error = lake::Full;
+
+    #[inline(always)]
+    fn reserve(&mut self, additional: usize) -> Result<(), lake::Full> {
+        self.try_reserve(additional)
+    }
+
+    #[inline(always)]
+    fn cursor(&mut self) -> *mut u8 {
+        self.spare_capacity_mut().as_mut_ptr().cast()
+    }
+
+    #[inline(always)]
+    unsafe fn set_cursor(&mut self, cursor: *mut u8) {
+        // SAFETY: the caller wrote everything up to `cursor`, inside the
+        // room reserved last, which is right after the bytes.
+        unsafe {
+            let len = cursor.offset_from(self.as_ptr()) as usize;
+            self.set_len(len);
+        }
     }
 
     #[inline(always)]

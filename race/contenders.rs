@@ -90,6 +90,24 @@ pub fn tachyon<T: Encode + ?Sized>(v: &T, out: &mut Vec<u8>) {
     let Ok(()) = v.encode(out);
 }
 
+/// tachyon_json into a lake brook, copied out here only so that the check
+/// can see it. The race keeps a lake for as long as the worker and copies
+/// nothing.
+pub fn tachyon_brook<T: Encode + ?Sized>(v: &T, out: &mut Vec<u8>) {
+    let lake = lake::Lake::new(1 << 16);
+    let mut b = lake.brook::<u8>();
+    v.encode(&mut b).unwrap();
+    out.extend_from_slice(&b);
+}
+
+/// The same into a droplet.
+pub fn tachyon_droplet<T: Encode + ?Sized>(v: &T, out: &mut Vec<u8>) {
+    let lake = lake::Lake::new(1 << 16);
+    let mut d = lake.droplet();
+    v.encode(&mut d).unwrap();
+    out.extend_from_slice(d.as_bytes());
+}
+
 pub fn serde_json<T: serde::Serialize + ?Sized>(v: &T, out: &mut Vec<u8>) {
     serde_json::to_writer(out, v).unwrap();
 }
@@ -275,13 +293,18 @@ pub fn message_contenders() -> Vec<Contender<Message>> {
             tachyon_buffer as fn(&Message, &mut Vec<u8>),
         ),
         ("tachyon_json, NoEscape", tachyon_no_escape),
+        ("tachyon_json, lake Brook", tachyon_brook::<Message>),
+        ("tachyon_json, lake Droplet", tachyon_droplet::<Message>),
         ("tachyon_json 1.0", tachyon_v1),
     ]);
     all
 }
 
 pub fn worlds_contenders() -> Vec<Contender<Vec<World>>> {
-    everybody!(Vec<World>)
+    let mut all = everybody!(Vec<World>);
+    all.push(("tachyon_json, lake Brook", tachyon_brook::<Vec<World>>));
+    all.push(("tachyon_json, lake Droplet", tachyon_droplet::<Vec<World>>));
+    all
 }
 
 pub fn user_contenders() -> Vec<Contender<User>> {
@@ -301,7 +324,7 @@ pub fn float_contenders() -> Vec<Contender<Vec<f64>>> {
 }
 
 // The TechEmpower case gets a few more: tachyon_json into its stack
-// buffer, with NoEscape, and version 1.
+// buffer, into a lake, with NoEscape, and version 1.
 
 pub fn tachyon_buffer(m: &Message, out: &mut Vec<u8>) {
     let mut buf = TachyonBuffer::<64>::new();

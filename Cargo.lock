@@ -373,6 +373,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "078e285eafdfb6c4b434e0d31e8cfcb5115b651496faca5749b88fafd4f23bfd"
 
 [[package]]
+name = "lake"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8b333498a115136d47d6ef712925a93561f3d36592461ee18cf277cc9c288114"
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -821,8 +827,9 @@ dependencies = [
 
 [[package]]
 name = "tachyon_json"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
+ "lake",
  "serde",
  "serde_json",
  "zmij",
@@ -834,6 +841,7 @@ version = "0.0.0"
 dependencies = [
  "criterion",
  "json",
+ "lake",
  "miniserde",
  "nanoserde",
  "ryu",

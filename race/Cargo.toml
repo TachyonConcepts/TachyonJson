@@ -22,7 +22,8 @@ name = "contenders"
 path = "same_bytes.rs"
 
 [dependencies]
-tachyon_json = { path = ".." }
+tachyon_json = { path = "..", features = ["lake"] }
+lake = "1"
 json = "0.12.4"
 miniserde = "0.1.46"
 nanoserde = "0.2.1"

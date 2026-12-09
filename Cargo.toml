@@ -1,6 +1,6 @@
 [package]
 name = "tachyon_json"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2024"
 rust-version = "1.85"
 authors = ["Vladislav Feuerbach <feuerbachvladislav@gmail.com>"]
@@ -12,12 +12,21 @@ keywords = ["json", "performance", "serialization", "simd", "no-alloc"]
 categories = ["encoding", "web-programming::http-server"]
 exclude = [".github/"]
 
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+# `Sink` for a lake's `Droplet`: JSON straight into a lake, a view or a sea.
+lake = ["dep:lake"]
+
 [dependencies]
 zmij = "1.0.23"
+lake = { version = "1", default-features = false, optional = true }
 
 [dev-dependencies]
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
+lake = "1"
 
 # The race against the other JSON crates lives in race/, a crate of its own,
 # so that the library's tests build anywhere. sonic-rs does not build on

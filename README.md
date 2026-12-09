@@ -78,6 +78,26 @@ does not fit in a `TachyonBuffer` returns `Err(Full)` and leaves the buffer
 exactly as it was, so you can send what is there and go on. `to_vec` and
 `to_string` are there for when you just want the JSON.
 
+**Straight into a lake.** With the `lake` feature, JSON also goes into a
+[lake](https://crates.io/crates/lake) `Brook<u8>`: bytes growing at the
+top of a bump arena, with room taken ahead of time like a `Vec` and grown
+in place, so nothing is ever copied. The HTTP headers and the JSON body
+end up in one piece of memory, and the lake's next `reset` takes it all
+back in one store. In a `Sea` it never runs out; in a lake or a view a
+value that does not fit returns `Err(Full)` and leaves the brook as it
+was.
+
+```rust
+let mut out = lake.brook::<u8>();
+out.extend_from_slice(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n");
+json!(out, {"message": "Hello, World!"})?;
+socket.write_all(out.finish())?;
+```
+
+A lake `Droplet` takes JSON too, for when the rest of the response is
+written with its `push_str` and `write_u64`. It keeps the lake's position
+up to date after every write, so it is a little slower than a brook.
+
 **Shapes only known at run time** go through `TachyonValue`: `Null`, `Bool`,
 `Int`, `UInt`, `Float`, `String`, `Array`, `Object`, and `Undefined`, which
 leaves its key out of an object.
@@ -119,29 +139,33 @@ Shared runners are noisy, so trust the order more than the digits.
 
 | | Windows |
 |---|---:|
-| **tachyon_json, NoEscape** | **4.3** |
-| **tachyon_json, TachyonBuffer** | **4.5** |
-| **tachyon_json** | **5.1** |
-| tachyon_json 1.0 | 9.4 |
-| serde_json | 21.5 |
-| sonic-rs | 30.4 |
-| simd-json | 31.4 |
-| nanoserde | 35.0 |
-| json | 89.7 |
-| miniserde | 351 |
+| **tachyon_json, NoEscape** | **4.2** |
+| **tachyon_json, TachyonBuffer** | **4.2** |
+| **tachyon_json** | **4.9** |
+| **tachyon_json, lake Brook** | **5.8** |
+| **tachyon_json, lake Droplet** | **6.0** |
+| tachyon_json 1.0 | 9.0 |
+| serde_json | 21.0 |
+| sonic-rs | 30.0 |
+| simd-json | 31.1 |
+| nanoserde | 38.6 |
+| json | 90.2 |
+| miniserde | 322 |
 | copy of the answer, for scale | 1.7 |
 
 **TechEmpower `/queries`**: 20 rows of `{"id":…,"randomNumber":…}`
 
 | | Windows |
 |---|---:|
-| **tachyon_json** | **107** |
-| serde_json | 613 |
-| simd-json | 665 |
-| sonic-rs | 964 |
-| json | 2,169 |
-| nanoserde | 2,182 |
-| miniserde | 2,864 |
+| **tachyon_json** | **112** |
+| **tachyon_json, lake Brook** | **135** |
+| **tachyon_json, lake Droplet** | **201** |
+| serde_json | 632 |
+| simd-json | 637 |
+| sonic-rs | 916 |
+| nanoserde | 2,206 |
+| json | 2,416 |
+| miniserde | 2,865 |
 
 **An API object**: a user with a nested address, a list of tags, an `Option`, a float and a bool
 
@@ -210,6 +234,14 @@ instead of a `Vec`. The floor is copying the 27 finished bytes into the
 checking the one string and putting it between the two constant pieces
 costs.
 
+The lake rows write into a lake the worker keeps and empties for every
+response, which is what a server with a lake does: the round includes the
+`reset` and the `finish`. A brook writes the way a `Vec` does, with one
+comparison per piece, and comes out about a fifth slower than the reused
+`Vec`, which keeps its room between responses and has no lake to share
+it with. A droplet keeps the lake's position up to date after every
+piece, so it falls behind on bigger answers.
+
 sonic-rs and simd-json are SIMD parsers first. For writing they go through
 serde like serde_json does, and on small objects they come out slower than
 serde_json itself. On long strings their SIMD shows, and simd-json picks
@@ -248,10 +280,11 @@ buffer and no copy afterwards.
 serde_json, so the digits are the same too. It is the fastest shortest
 round-trip formatter I know of.
 
-**One code path for both buffers.** `Vec` and `TachyonBuffer` implement
-the same sealed `Sink` trait: reserve room, write through a raw pointer,
-move the cursor. The macro and every `Encode` are generic over it, so both
-get the same machine code, minus the growing.
+**One code path for every buffer.** `Vec`, `TachyonBuffer` and the lake's
+brooks and droplets implement the same sealed `Sink` trait: reserve room,
+write through a raw pointer, move the cursor. The macro and every `Encode`
+are generic over it, so they all get the same machine code, minus the
+growing.
 
 ### About `unsafe`
 
@@ -275,6 +308,12 @@ and nobody else's.
 
 2.0 is twice as fast anyway. The whole list, and how to move over, is in
 the [changelog](CHANGELOG.md).
+
+## Features
+
+- `lake`: `Sink` for a [lake](https://crates.io/crates/lake) `Brook<u8>`
+  and `Droplet`. Off by default; without it the crate depends on nothing
+  but zmij.
 
 ## Minimum Rust version
 

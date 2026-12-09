@@ -13,7 +13,9 @@
 //! - [`Encode`] is what values implement: strings, numbers, `bool`, `Option`,
 //!   slices, maps, and your own types through `json!`.
 //! - [`TachyonValue`] is for shapes only known at run time.
-//! - Output goes into a `Vec<u8>` or a [`TachyonBuffer`] on the stack.
+//! - Output goes into a `Vec<u8>` or a [`TachyonBuffer`] on the stack, and
+//!   with the `lake` feature into a [lake](https://docs.rs/lake) `Brook<u8>`
+//!   or `Droplet`.
 //!
 //! Strings are checked eight bytes at a time while they are copied.
 //! Integers are written straight into place, floats go through zmij, the same
